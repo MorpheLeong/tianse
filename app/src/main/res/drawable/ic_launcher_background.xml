@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 天色 · 自适应图标背景：方向性对角渐变（夕阳态：东深紫→顶紫红→西桔红） -->
+<!-- angle=135 表示从左上到右下；左上=冷色（反太阳侧），右下=暖色（太阳侧） -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:type="linear"
+                android:angle="135"
+                android:startColor="#FF2E1F59"
+                android:centerColor="#FF8C4080"
+                android:endColor="#FFFF6B40" />
+        </shape>
+    </item>
+</layer-list>

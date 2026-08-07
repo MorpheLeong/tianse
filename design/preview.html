@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>天色 2.3 · 回归真实天色</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #0F0B1E; color: #E8E6F0; min-height: 100vh; padding: 32px 20px;
+  }
+  h1 { font-weight: 300; letter-spacing: 4px; font-size: 26px; margin-bottom: 6px; }
+  .subtitle { color: #9A96B8; font-size: 13px; letter-spacing: 1px; margin-bottom: 16px; }
+  .note { background: rgba(255,178,89,0.08); border-left: 3px solid #FFB259; padding: 10px 14px; border-radius: 6px; font-size: 12px; color: #E8C8A0; margin-bottom: 18px; line-height: 1.7; max-width: 1200px; margin-left: auto; margin-right: auto; }
+  .toggle-bar { text-align: center; margin-bottom: 18px; }
+  .toggle {
+    background: rgba(255,255,255,0.08); color: #E8E6F0; border: 1px solid rgba(255,255,255,0.15);
+    padding: 6px 16px; border-radius: 20px; font-size: 11px; cursor: pointer; letter-spacing: 1px;
+    transition: background 0.2s;
+  }
+  .toggle:hover { background: rgba(255,255,255,0.15); }
+  .toggle.active { background: #8C5299; border-color: #8C5299; }
+  .scenes-title { font-size: 14px; font-weight: 300; letter-spacing: 3px; margin: 8px 0 14px; text-align: center; color: #B8B4D0; }
+  .scenes { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-bottom: 30px; }
+  .scene { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .phone { width: 160px; height: 346px; border-radius: 22px; overflow: hidden; box-shadow: 0 14px 44px rgba(0,0,0,0.5); }
+  .phone canvas { display: block; width: 100%; height: 100%; }
+  .info { width: 160px; background: rgba(255,255,255,0.04); border-radius: 8px; padding: 8px; }
+  .info .name { font-size: 12px; font-weight: 500; margin-bottom: 2px; }
+  .info .mood { font-size: 10px; color: #9A96B8; letter-spacing: 3px; margin-bottom: 6px; }
+  .info .row { display: flex; justify-content: space-between; font-size: 10px; color: #B8B4D0; }
+  .info .row span:last-child { color: #E8E6F0; font-variant-numeric: tabular-nums; }
+  .widgets-title { font-size: 14px; font-weight: 300; letter-spacing: 3px; margin: 10px 0 14px; text-align: center; color: #B8B4D0; }
+  .widgets { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  .widget-item { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .widget { width: 280px; height: 137px; border-radius: 20px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.4); }
+  .widget canvas { display: block; width: 100%; height: 100%; }
+  .widget-label { font-size: 11px; color: #9A96B8; letter-spacing: 1px; }
+  .legend { text-align: center; font-size: 11px; color: #6E6A8A; margin-top: 24px; letter-spacing: 1px; line-height: 1.8; }
+  .highlight { color: #FFB259; }
+</style>
+</head>
+<body>
+
+<h1>天色 2.3 · 回归真实天色</h1>
+<p class="subtitle">4 层渲染：方向性主渐变 + 地平线辉光 + 动态太阳辉光 + 磨砂噪点</p>
+
+<div class="note">
+<strong>当前修正</strong>：删除 上一版的底部气泡、顶部柔光、散射带（凭空的非真实设计）。找回 原有的"地平线辉光"逻辑（大圆形 SCREEN 混合，跟随太阳投影点），弧度感回归。日落前取色按真实天色照片（蓝 + 桃/橙红）修正，不再取深紫。磨砂噪点作为真实质感保留。
+</div>
+
+<div class="toggle-bar">
+  <button class="toggle" id="markerToggle">显示标注</button>
+</div>
+
+<p class="scenes-title">主屏 · 全天 7 时段连贯变化</p>
+<div class="scenes" id="scenes"></div>
+
+<p class="widgets-title">4×2 插件 · 与主屏同一套渲染逻辑</p>
+<div class="widgets" id="widgets"></div>
+
+<p class="legend">
+  4 层（从下到上）：<span class="highlight">① 方向性主渐变</span> → ② 地平线辉光（大圆形 SCREEN，跟随太阳 → 弧度感来源）→ ③ 太阳辉光（动态强度，正午消失）→ ④ 磨砂噪点（玻璃质感）<br>
+  观察方向：面朝北方 · 东=左 / 西=右
+</p>
+
+<script>
+// ===== 关键帧（与 Kotlin PaletteInterpolator 完全同步）=====
+const keyframes = [
+  { t:-0.12, sun:'#1A1A3A', halo:'#0F0F28', sky:'#08081E', glow:'#3A3A5E', glowStrength:0.08 },
+  { t:-0.06, sun:'#3A2050', halo:'#1A1540', sky:'#0A0A24', glow:'#4A3A7E', glowStrength:0.25 },
+  { t:-0.02, sun:'#5A3A7E', halo:'#3A2860', sky:'#1A1240', glow:'#7A5A9E', glowStrength:0.45 },
+  { t:0.00, sun:'#FF8540', halo:'#E0607A', sky:'#3E2870', glow:'#FF9550', glowStrength:0.88 },
+  { t:0.06, sun:'#FFB259', halo:'#FF8C5A', sky:'#5B3A8C', glow:'#FFC580', glowStrength:0.72 },
+  { t:0.12, sun:'#FFD580', halo:'#FFB088', sky:'#7BA8D9', glow:'#FFE4B5', glowStrength:0.52 },
+  { t:0.22, sun:'#FFE4A8', halo:'#FFD0A0', sky:'#9BC2E0', glow:'#FFF0D0', glowStrength:0.32 },
+  { t:0.35, sun:'#A8D4F0', halo:'#CFE4F2', sky:'#E8F0F5', glow:'#FFF8E7', glowStrength:0.16 },
+  { t:0.50, sun:'#4D8CC7', halo:'#D9EBF5', sky:'#F5F0E1', glow:'#FFFBE6', glowStrength:0.03 },
+  // 下午/日落前（当前修正：蓝 + 桃/橙红，按真实照片）
+  { t:0.65, sun:'#FFB890', halo:'#E8B8A0', sky:'#B8D0E0', glow:'#FFC8A0', glowStrength:0.22 },
+  { t:0.78, sun:'#FF8880', halo:'#C89098', sky:'#7898B8', glow:'#FF9088', glowStrength:0.42 },
+  { t:0.86, sun:'#FF6850', halo:'#B07888', sky:'#506C90', glow:'#FF7060', glowStrength:0.62 },
+  // 日落/余晖（紫色调出现）
+  { t:0.94, sun:'#E04050', halo:'#8A4868', sky:'#384878', glow:'#D04050', glowStrength:0.85 },
+  { t:1.00, sun:'#B8285A', halo:'#5A3E7C', sky:'#1A2860', glow:'#B04060', glowStrength:0.80 },
+  { t:1.06, sun:'#7C2868', halo:'#3A2050', sky:'#100C2E', glow:'#8A3070', glowStrength:0.52 },
+  { t:1.12, sun:'#3A2050', halo:'#1A1540', sky:'#0A0A24', glow:'#4A3A7E', glowStrength:0.25 },
+  { t:1.25, sun:'#1A1A3A', halo:'#0F0F28', sky:'#08081E', glow:'#3A3A5E', glowStrength:0.08 },
+];
+
+// ===== 工具函数 =====
+function hexToRgb(h){return{r:parseInt(h.slice(1,3),16),g:parseInt(h.slice(3,5),16),b:parseInt(h.slice(5,7),16)};}
+function rgbToHex(r,g,b){const h=v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0');return'#'+h(r)+h(g)+h(b);}
+function lerpColor(c1,c2,t){const a=hexToRgb(c1),b=hexToRgb(c2);return rgbToHex(a.r+(b.r-a.r)*t,a.g+(b.g-a.g)*t,a.b+(b.b-a.b)*t);}
+function lerp(a,b,t){return a+(b-a)*t;}
+function hexToRgba(h,a){const c=hexToRgb(h);return`rgba(${c.r},${c.g},${c.b},${a})`;}
+function interpolate(t){
+  if(t<=keyframes[0].t)return keyframes[0];
+  if(t>=keyframes[keyframes.length-1].t)return keyframes[keyframes.length-1];
+  let k1=keyframes[0],k2=keyframes[keyframes.length-1];
+  for(let i=0;i<keyframes.length-1;i++){
+    if(t>=keyframes[i].t&&t<=keyframes[i+1].t){k1=keyframes[i];k2=keyframes[i+1];break;}
+  }
+  const span=k2.t-k1.t,r=span>0?(t-k1.t)/span:0;
+  return{sun:lerpColor(k1.sun,k2.sun,r),halo:lerpColor(k1.halo,k2.halo,r),sky:lerpColor(k1.sky,k2.sky,r),glow:lerpColor(k1.glow,k2.glow,r),glowStrength:lerp(k1.glowStrength,k2.glowStrength,r)};
+}
+function skyProjection(az,el){const x=Math.max(0,Math.min(1,(az-90)/180));const ec=Math.max(-30,Math.min(90,el));const y=Math.max(0.05,Math.min(0.95,1-(ec/90)*0.85-0.075));return{x,y};}
+function geometry(az,el,w,h){const n=skyProjection(az,el);const sx=n.x*w,sy=n.y*h;const ex=(1-n.x)*w,ey=(1-n.y)*h;const ef=Math.max(0,Math.min(1,1-Math.max(-10,Math.min(90,el))/90));return{sx,sy,ex,ey,glowX:sx,glowY:sy,glowRadius:(0.35+0.40*ef)*Math.min(w,h)};}
+
+// ===== 噪点生成（256×256 程序化灰度，固定种子）=====
+let noiseCanvas, noiseCtx, noisePattern;
+function generateNoise() {
+  noiseCanvas = document.createElement('canvas');
+  noiseCanvas.width = 256; noiseCanvas.height = 256;
+  noiseCtx = noiseCanvas.getContext('2d');
+  const imgData = noiseCtx.createImageData(256, 256);
+  let seed = 42;
+  function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+  for (let i = 0; i < imgData.data.length; i += 4) {
+    const v = Math.floor(rnd() * 70) + 100;
+    const a = Math.floor(rnd() * 50) + 20;
+    imgData.data[i] = v; imgData.data[i+1] = v; imgData.data[i+2] = v; imgData.data[i+3] = a;
+  }
+  noiseCtx.putImageData(imgData, 0, 0);
+  noisePattern = noiseCtx.createPattern(noiseCanvas, 'repeat');
+}
+generateNoise();
+
+// ===== SkyGradient（4 层结构）=====
+function drawSky(ctx, w, h, palette, azimuth, elevation, showMarkers) {
+  const g = geometry(azimuth, elevation, w, h);
+
+  // 层 1：方向性主渐变
+  const grad = ctx.createLinearGradient(g.sx, g.sy, g.ex, g.ey);
+  grad.addColorStop(0, palette.sun);
+  grad.addColorStop(0.20, palette.sun);
+  grad.addColorStop(0.50, palette.halo);
+  grad.addColorStop(0.80, palette.sky);
+  grad.addColorStop(1, palette.sky);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // 层 2：地平线辉光（恢复 + 跟随太阳，弧度感来源）
+  const horizonR = Math.min(w, h) * 0.80;
+  ctx.globalCompositeOperation = 'screen';
+  const radial = ctx.createRadialGradient(g.glowX, g.glowY, 0, g.glowX, g.glowY, horizonR);
+  radial.addColorStop(0, hexToRgba(palette.glow, 0.55 * palette.glowStrength));
+  radial.addColorStop(0.45, hexToRgba(palette.glow, 0.18 * palette.glowStrength));
+  radial.addColorStop(0.75, hexToRgba(palette.glow, 0.06 * palette.glowStrength));
+  radial.addColorStop(1, hexToRgba(palette.glow, 0));
+  ctx.fillStyle = radial;
+  ctx.beginPath(); ctx.arc(g.glowX, g.glowY, horizonR, 0, Math.PI * 2); ctx.fill();
+  ctx.globalCompositeOperation = 'source-over';
+
+  // 层 3：太阳辉光（正午消失）
+  if (palette.glowStrength > 0.02) {
+    ctx.globalCompositeOperation = 'screen';
+    const r = ctx.createRadialGradient(g.glowX, g.glowY, 0, g.glowX, g.glowY, g.glowRadius);
+    r.addColorStop(0, hexToRgba(palette.glow, 0.80 * palette.glowStrength));
+    r.addColorStop(0.5, hexToRgba(palette.glow, 0.25 * palette.glowStrength));
+    r.addColorStop(1, hexToRgba(palette.glow, 0));
+    ctx.fillStyle = r;
+    ctx.beginPath(); ctx.arc(g.glowX, g.glowY, g.glowRadius, 0, Math.PI * 2); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // 层 4：磨砂噪点
+  ctx.globalAlpha = 0.11;
+  ctx.fillStyle = noisePattern;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalAlpha = 1;
+
+  // 标注
+  if (showMarkers) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1; ctx.setLineDash([4,4]);
+    ctx.beginPath(); ctx.moveTo(g.sx, g.sy); ctx.lineTo(g.ex, g.ey); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(g.glowX, g.glowY, 8, 0, Math.PI*2); ctx.stroke();
+    // 地平线辉光边界
+    ctx.strokeStyle = 'rgba(200,230,255,0.5)';
+    ctx.beginPath(); ctx.arc(g.glowX, g.glowY, horizonR, 0, Math.PI*2); ctx.stroke();
+  }
+}
+
+// ===== 全天 7 时段 =====
+const scenes = [
+  { name:'黎明前 04:30', t:-0.08, azimuth:75,  elevation:-8,  mood:'夜色将阑' },
+  { name:'日出 05:12',   t:0.00,  azimuth:95,  elevation:2,   mood:'霞光初现' },
+  { name:'清晨 06:30',   t:0.10,  azimuth:110, elevation:18,  mood:'朝气蓬勃' },
+  { name:'正午 12:00',   t:0.50,  azimuth:180, elevation:83,  mood:'日丽中天' },
+  { name:'日落前 18:00', t:0.88,  azimuth:262, elevation:12,  mood:'霞光漫天' },
+  { name:'日落后 19:30', t:1.08,  azimuth:282, elevation:-6,  mood:'暮色四合' },
+  { name:'深夜 23:00',   t:1.30,  azimuth:340, elevation:-40, mood:'夜色沉沉' },
+];
+
+let showMarkers = false;
+
+function renderPhone(c, s) {
+  const wrap = document.createElement('div'); wrap.className = 'scene';
+  const phone = document.createElement('div'); phone.className = 'phone';
+  const canvas = document.createElement('canvas'); canvas.width = 393; canvas.height = 852;
+  phone.appendChild(canvas);
+  const p = interpolate(s.t);
+  const info = document.createElement('div'); info.className = 'info';
+  info.innerHTML = `<div class="name">${s.name}</div><div class="mood">${s.mood}</div>
+    <div class="row"><span>t</span><span>${s.t.toFixed(2)}</span></div>
+    <div class="row"><span>az / el</span><span>${s.azimuth}° / ${s.elevation}°</span></div>
+    <div class="row"><span>glow</span><span>${(p.glowStrength*100).toFixed(0)}%</span></div>`;
+  wrap.appendChild(phone); wrap.appendChild(info); c.appendChild(wrap);
+  drawSky(canvas.getContext('2d'), 393, 852, p, s.azimuth, s.elevation, showMarkers);
+}
+
+function renderWidget(c, s) {
+  const item = document.createElement('div'); item.className = 'widget-item';
+  const widget = document.createElement('div'); widget.className = 'widget';
+  const canvas = document.createElement('canvas'); canvas.width = 760; canvas.height = 372;
+  widget.appendChild(canvas);
+  const label = document.createElement('div'); label.className = 'widget-label';
+  label.textContent = `${s.name} · ${s.mood}`;
+  item.appendChild(widget); item.appendChild(label); c.appendChild(item);
+  drawSky(canvas.getContext('2d'), 760, 372, interpolate(s.t), s.azimuth, s.elevation, showMarkers);
+}
+
+const scenesEl = document.getElementById('scenes');
+const widgetsEl = document.getElementById('widgets');
+const markerBtn = document.getElementById('markerToggle');
+function renderAll() {
+  scenesEl.innerHTML = ''; widgetsEl.innerHTML = '';
+  scenes.forEach(s => renderPhone(scenesEl, s));
+  scenes.forEach(s => renderWidget(widgetsEl, s));
+}
+markerBtn.addEventListener('click', () => {
+  showMarkers = !showMarkers;
+  markerBtn.classList.toggle('active', showMarkers);
+  markerBtn.textContent = showMarkers ? '隐藏标注' : '显示标注';
+  renderAll();
+});
+renderAll();
+</script>
+</body>
+</html>

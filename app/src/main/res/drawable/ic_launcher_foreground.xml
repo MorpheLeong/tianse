@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 天色 · 自适应图标前景：极简方向性光晕（暗示太阳方位，不再画太阳本体/弧线） -->
+<!-- 右下方暖色端的柔光点，代表「太阳在那边」；其余留白，让方向性渐变本身说话 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 太阳方位柔光（右下，暖白径向，极淡） -->
+    <path
+        android:pathData="M72,72 m-26,0 a26,26 0 1,0 52,0 a26,26 0 1,0 -52,0"
+        android:fillColor="#FFE0A0"
+        android:fillAlpha="0.18" />
+
+    <!-- 内层小光点 -->
+    <path
+        android:pathData="M72,72 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0"
+        android:fillColor="#FFE0A0"
+        android:fillAlpha="0.35" />
+</vector>

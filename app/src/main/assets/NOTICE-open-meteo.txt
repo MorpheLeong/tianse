@@ -1,0 +1,8 @@
+Weather and timezone data provided by Open-Meteo.com.
+
+Open-Meteo API data is licensed under the Creative Commons Attribution 4.0 License:
+https://creativecommons.org/licenses/by/4.0/
+
+Service and license:
+https://open-meteo.com/
+https://open-meteo.com/en/license

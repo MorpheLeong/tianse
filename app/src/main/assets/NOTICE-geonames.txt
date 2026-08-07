@@ -1,0 +1,11 @@
+The bundled city index is derived from GeoNames cities15000, admin1CodesASCII,
+and alternateNamesV2 data.
+
+GeoNames data is licensed under the Creative Commons Attribution 4.0 License:
+https://creativecommons.org/licenses/by/4.0/
+
+Source:
+https://download.geonames.org/export/dump/
+
+The index is filtered to major cities and first-level administrative capitals and
+contains only the fields required for offline multilingual city search in TianSe.
