@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 天色 · 2×2 紧凑插件：372×372 基准 -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:minWidth="160dp"
+    android:minHeight="160dp"
+    android:minResizeWidth="140dp"
+    android:minResizeHeight="140dp"
+    android:maxResizeWidth="280dp"
+    android:maxResizeHeight="280dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen"
+    android:configure="com.tianse.skycolor.widget.WidgetConfigureActivity"
+    android:description="@string/widget_2x2_desc"
+    android:previewLayout="@layout/glance_default_loading_layout" />
